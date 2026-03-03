@@ -1,0 +1,66 @@
+version: '3.8'
+
+services:
+  # 1. SERVIDOR PRIMÁRIO
+  pg-primary:
+    # Usando o espelho oficial da Amazon ECR (mais estável que o Docker Hub)
+    image: public.ecr.aws/bitnami/postgresql-repmgr:17
+    container_name: pg-primary
+    environment:
+      - POSTGRESQL_POSTGRES_PASSWORD=090116
+      - POSTGRESQL_USERNAME=u-pg-primary
+      - POSTGRESQL_PASSWORD=090116
+      - POSTGRESQL_DATABASE=db_replicacao
+      - REPMGR_PASSWORD=090116
+      - REPMGR_PRIMARY_HOST=pg-primary
+      - REPMGR_NODE_NETWORK_NAME=pg-primary
+      - REPMGR_NODE_NAME=pg-primary
+    ports:
+      - "5433:5432" 
+    networks:
+      - rede_cluster
+
+  # 2. SERVIDOR RÉPLICA
+  pg-replica:
+    image: public.ecr.aws/bitnami/postgresql-repmgr:17
+    container_name: pg-replica
+    environment:
+      - POSTGRESQL_POSTGRES_PASSWORD=090116      
+      - POSTGRESQL_USERNAME=u-pg-primary
+      - POSTGRESQL_PASSWORD=090116      
+      - POSTGRESQL_DATABASE=db_replicacao
+      - REPMGR_PASSWORD=090116        
+      - REPMGR_PRIMARY_HOST=pg-primary
+      - REPMGR_NODE_NETWORK_NAME=pg-replica
+      - REPMGR_NODE_NAME=pg-replica
+    ports:
+      - "5434:5432" 
+    networks:
+      - rede_cluster
+    depends_on:
+      - pg-primary
+
+  # 3. LOAD BALANCER (PGPool 2)
+  pgpool:
+    image: public.ecr.aws/bitnami/pgpool:4
+    container_name: load_balancer_pgpool
+    environment:
+      - PGPOOL_BACKEND_NODES=0:pg-primary:5432,1:pg-replica:5432
+      - PGPOOL_SR_CHECK_USER=postgres
+      - PGPOOL_SR_CHECK_PASSWORD=090116
+      - PGPOOL_ENABLE_LOAD_BALANCING=yes
+      - PGPOOL_POSTGRES_USERNAME=u-pg-primary
+      - PGPOOL_POSTGRES_PASSWORD=090116
+      - PGPOOL_ADMIN_USERNAME=pgpool_admin 
+      - PGPOOL_ADMIN_PASSWORD=090116
+    ports:
+      - "5432:5432" 
+    networks:
+      - rede_cluster
+    depends_on:
+      - pg-primary
+      - pg-replica
+
+networks:
+  rede_cluster:
+    driver: bridge
